@@ -67,7 +67,7 @@ class Coreblocks(CPU):
         self.human_name   = f"Coreblocks-{CPU_VARIANTS[variant]}"
         self.logger       = logging.getLogger("Coreblocks")
         self.reset        = Signal()
-        #self.interrupt    = Signal(16)
+        self.interrupt    = Signal(16)
 
         self.dbg_sigs = {
             "ctr": 16, 
@@ -100,16 +100,16 @@ class Coreblocks(CPU):
 
         # # #
         interrupts_signal = Signal(32)
-        # if variant in LINUX_CAPABLE_VARIANTS: 
-        #     # Using PLIC - interrupts are wired directly to PLIC controller
-        #     # Note that bit 0 will be ignored, as interrupt source 0 in PLIC is reserved
-        #     interrupts_signal = self.interrupt
-        # else:
-        #     # Shift interrupts to platform range if using hart interrupt controller
-        #     # interrupts will have ids 16+n
-        #     interrupts_full = Signal(32)
-        #     self.comb += interrupts_full.eq(self.interrupt << 16)
-        #     interrupts_signal = interrupts_full
+        if variant in LINUX_CAPABLE_VARIANTS: 
+            # Using PLIC - interrupts are wired directly to PLIC controller
+            # Note that bit 0 will be ignored, as interrupt source 0 in PLIC is reserved
+            interrupts_signal = self.interrupt
+        else:
+            # Shift interrupts to platform range if using hart interrupt controller
+            # interrupts will have ids 16+n
+            interrupts_full = Signal(32)
+            self.comb += interrupts_full.eq(self.interrupt << 16)
+            interrupts_signal = interrupts_full
 
         self.cpu_params = dict(
             # Clk / Rst.
