@@ -67,7 +67,31 @@ class Coreblocks(CPU):
         self.human_name   = f"Coreblocks-{CPU_VARIANTS[variant]}"
         self.logger       = logging.getLogger("Coreblocks")
         self.reset        = Signal()
-        self.interrupt    = Signal(16)
+        #self.interrupt    = Signal(16)
+
+        self.dbg_sigs = {
+            "ctr": 16, 
+            "stall": 1,
+            "tval": 32,
+            "cause": 32,
+            "pc": 32,
+            "mode": 2,
+            "fetch_redirect": 32,
+            "itr_req": 1,
+            "itr_req_a": 32,
+            "itr_res": 1,
+            "itr_res_a": 32,
+            "mstatus": 32,
+            "fsm": 1,
+            "rc": 1,
+            "rf": 1,
+            "optype": 8,
+            "csr_fei": 3,
+        }
+        self.dbg_instances = []
+        for name, width in self.dbg_sigs.items():
+            setattr(self, "dbg_" + name, Signal(width, name="dbg_"+name))
+            self.dbg_instances.append(getattr(self, "dbg_" + name))
 
         self.ibus         = ibus = wishbone.Interface()
         self.dbus         = dbus = wishbone.Interface()
@@ -75,17 +99,17 @@ class Coreblocks(CPU):
         self.memory_buses = []                     # Memory buses (Connected directly to LiteDRAM).
 
         # # #
-
-        if variant in LINUX_CAPABLE_VARIANTS: 
-            # Using PLIC - interrupts are wired directly to PLIC controller
-            # Note that bit 0 will be ignored, as interrupt source 0 in PLIC is reserved
-            interrupts_signal = self.interrupt
-        else:
-            # Shift interrupts to platform range if using hart interrupt controller
-            # interrupts will have ids 16+n
-            interrupts_full = Signal(32)
-            self.comb += interrupts_full.eq(self.interrupt << 16)
-            interrupts_signal = interrupts_full
+        interrupts_signal = Signal(32)
+        # if variant in LINUX_CAPABLE_VARIANTS: 
+        #     # Using PLIC - interrupts are wired directly to PLIC controller
+        #     # Note that bit 0 will be ignored, as interrupt source 0 in PLIC is reserved
+        #     interrupts_signal = self.interrupt
+        # else:
+        #     # Shift interrupts to platform range if using hart interrupt controller
+        #     # interrupts will have ids 16+n
+        #     interrupts_full = Signal(32)
+        #     self.comb += interrupts_full.eq(self.interrupt << 16)
+        #     interrupts_signal = interrupts_full
 
         self.cpu_params = dict(
             # Clk / Rst.
@@ -116,7 +140,7 @@ class Coreblocks(CPU):
             i_wb_data__ack   = dbus.ack,
             i_wb_data__err   = dbus.err,
             i_wb_data__dat_r = dbus.dat_r,
-        )
+            ) | { f"o_dbg__{name}" : getattr(self, f"dbg_{name}") for name in self.dbg_sigs.keys() }
 
     # Memory Mapping constraints.
     @property
@@ -153,9 +177,10 @@ class Coreblocks(CPU):
         if variant in LINUX_CAPABLE_VARIANTS:
             # Adds CoreSoCks wrapper around the core that adds extra peripherals (like CLINT) for full OS support
             cli_params.append("--with-socks")
+            cli_params.append("--with-rvvi")
 
-        if isinstance(platform.toolchain, XilinxVivadoToolchain):
-            cli_params.append("--enable-vivado-hacks")
+        #if isinstance(platform.toolchain, XilinxVivadoToolchain):
+        #    cli_params.append("--enable-vivado-hacks")
 
         data_mod = get_data_mod("cpu", "coreblocks")
 
